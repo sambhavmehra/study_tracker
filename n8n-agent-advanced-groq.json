@@ -1,0 +1,337 @@
+{
+  "name": "My workflow 5",
+  "nodes": [
+    {
+      "parameters": {
+        "functionCode": "// Enhanced input validation and normalization\nconst body = $json;\n\n// Validate required fields\nif (!body.topic && !body.subject) {\n  throw new Error('Topic or subject is required');\n}\n\n// Normalize and validate input\nconst topic = (body.topic || body.subject || '').trim().toLowerCase();\nconst userId = body.userId || body.user_id || null;\nconst difficulty = body.difficulty || body.level || 'intermediate';\nconst timeCommitment = body.timeCommitment || body.time_commitment || 'medium';\nconst preferences = {\n  format: body.format || 'mixed',\n  includeQuizzes: body.includeQuizzes !== false,\n  includeProjects: body.includeProjects !== false,\n  language: body.language || 'english',\n  priorKnowledge: body.priorKnowledge || body.prior_knowledge || 'beginner',\n  ...body.preferences\n};\n\n// Rate limiting check (basic implementation)\nconst rateLimitKey = `roadmap_${userId || 'anonymous'}_${Date.now() / 60000 | 0}`;\n\nreturn [{\n  json: {\n    topic,\n    userId,\n    difficulty,\n    timeCommitment,\n    preferences,\n    rateLimitKey,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "name": "Enhanced Input Validation",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        160
+      ],
+      "id": "5dd31a41-8d5f-4b29-bc50-8af9a13fb060"
+    },
+    {
+      "parameters": {
+        "functionCode": "// Check Redis/cache for existing roadmap to avoid redundant API calls\nconst cacheKey = `roadmap_${$json.topic}_${$json.difficulty}_${$json.preferences.format}`;\n\n// In production, check Redis/cache here\n// For now, we'll simulate cache check\nreturn [{ json: { cacheKey, cached: false } }];"
+      },
+      "name": "Cache Check",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        96,
+        0
+      ],
+      "id": "f6ab9867-d3ba-471b-9b68-5912b19911e8"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/search/repositories?q={{ encodeURIComponent($json.topic + ' tutorial roadmap') }}&sort=stars&order=desc&per_page=5",
+        "options": {}
+      },
+      "name": "GitHub Repository Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        352,
+        0
+      ],
+      "id": "7ce1cb6a-3b1c-415c-81fb-e3d09e70af62"
+    },
+    {
+      "parameters": {
+        "url": "=https://www.googleapis.com/customsearch/v1?q={{ encodeURIComponent($json.topic + ' learning path roadmap tutorial') }}&key={{ $env.GOOGLE_CSE_API_KEY }}&cx={{ $env.GOOGLE_CSE_CX }}&num=8",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "name": "Enhanced Google CSE",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        352,
+        160
+      ],
+      "id": "054dd048-a2f1-4486-8ddd-719ff485c02d"
+    },
+    {
+      "parameters": {
+        "url": "=https://www.googleapis.com/youtube/v3/search?part=snippet&q={{ encodeURIComponent($json.topic + ' tutorial course playlist') }}&type=video&maxResults=8&order=relevance&key={{ $env.YOUTUBE_API_KEY }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "name": "Enhanced YouTube Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        352,
+        304
+      ],
+      "id": "98f2de90-0c66-4412-84f1-7eb3d5f3cd4a"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=votes&q={{ encodeURIComponent($json.topic) }}&tagged={{ encodeURIComponent($json.topic) }}&site=stackoverflow&pagesize=5",
+        "options": {}
+      },
+      "name": "Stack Overflow Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        352,
+        464
+      ],
+      "id": "eb1dd6d8-05dc-4419-ac1b-a91b98dee9eb"
+    },
+    {
+      "parameters": {
+        "functionCode": "// Aggregate and clean all resource data\nconst github = $items(0).$node['GitHub Repository Search'].json?.items || [];\nconst google = $items(0).$node['Enhanced Google CSE'].json?.items || [];\nconst youtube = $items(0).$node['Enhanced YouTube Search'].json?.items || [];\nconst stackoverflow = $items(0).$node['Stack Overflow Search'].json?.items || [];\n\nconst resources = {\n  github: github.slice(0, 3).map(repo => ({\n    title: repo.name,\n    url: repo.html_url,\n    description: repo.description,\n    stars: repo.stargazers_count,\n    language: repo.language\n  })),\n  articles: google.slice(0, 5).map(item => ({\n    title: item.title,\n    url: item.link,\n    snippet: item.snippet,\n    displayLink: item.displayLink\n  })),\n  videos: youtube.slice(0, 5).map(video => ({\n    title: video.snippet.title,\n    url: `https://www.youtube.com/watch?v=${video.id.videoId}`,\n    description: video.snippet.description,\n    channelTitle: video.snippet.channelTitle,\n    publishedAt: video.snippet.publishedAt\n  })),\n  questions: stackoverflow.slice(0, 3).map(q => ({\n    title: q.title,\n    url: q.link,\n    score: q.score,\n    answerCount: q.answer_count,\n    tags: q.tags\n  }))\n};\n\nreturn [{ json: { resources, topic: $json.topic } }];"
+      },
+      "name": "Aggregate Resources",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        608,
+        208
+      ],
+      "id": "e239ea58-50e0-42f6-82f4-8809a504827c"
+    },
+    {
+      "parameters": {},
+      "name": "Advanced Groq LLM Generation",
+      "type": "n8n-nodes-base.groq",
+      "typeVersion": 1,
+      "position": [
+        928,
+        160
+      ],
+      "id": "cb084945-a653-4acc-b0f0-d4c823489a00"
+    },
+    {
+      "parameters": {
+        "functionCode": "// Enhanced payload preparation with validation and metadata\nconst llmResponse = $json['Advanced Groq LLM Generation'];\nconst roadmapContent = llmResponse?.choices?.[0]?.message?.content || llmResponse?.body || llmResponse || 'Error generating roadmap';\n\n// Validate JSON structure (basic check)\nlet parsedRoadmap;\ntry {\n  // Try to parse as JSON first\n  parsedRoadmap = JSON.parse(roadmapContent);\n} catch (e) {\n  // If not JSON, wrap in structured format\n  parsedRoadmap = {\n    summary: 'Generated roadmap',\n    content: roadmapContent,\n    format: 'markdown'\n  };\n}\n\n// Enhanced metadata\nconst metadata = {\n  topic: $json.topic,\n  difficulty: $json.difficulty,\n  timeCommitment: $json.timeCommitment,\n  preferences: $json.preferences,\n  generatedAt: new Date().toISOString(),\n  version: '2.0',\n  resourceCount: {\n    github: $json.resources.github?.length || 0,\n    articles: $json.resources.articles?.length || 0,\n    videos: $json.resources.videos?.length || 0,\n    questions: $json.resources.questions?.length || 0\n  },\n  model: 'llama3-70b-8192',\n  provider: 'groq'\n};\n\n// Prepare database payload\nconst payload = {\n  id: `${$json.topic}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,\n  userId: $json.userId,\n  topic: $json.topic,\n  roadmap: parsedRoadmap,\n  resources: $json.resources,\n  metadata,\n  status: 'generated',\n  createdAt: new Date().toISOString(),\n  updatedAt: new Date().toISOString()\n};\n\nreturn [{ json: { payload, success: true } }];"
+      },
+      "name": "Enhanced Payload Preparation",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        208
+      ],
+      "id": "89e3b418-5076-4ca3-87e5-72cec65b403f"
+    },
+    {
+      "parameters": {
+        "functionCode": "// Cache the result for future requests\nconst cacheKey = `roadmap_${$json.payload.topic}_${$json.payload.metadata.difficulty}_${$json.payload.metadata.preferences.format}`;\nconst cacheData = {\n  roadmap: $json.payload.roadmap,\n  resources: $json.payload.resources,\n  cachedAt: new Date().toISOString(),\n  expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() // 7 days\n};\n\n// In production, save to Redis/cache here\nconsole.log('Caching roadmap:', cacheKey);\n\nreturn [{ json: { ...$json, cacheKey, cacheData } }];"
+      },
+      "name": "Cache Roadmap",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        112
+      ],
+      "id": "7244e57e-f3d4-495f-a64b-07eb59ca4990"
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "={{ $env.FIREBASE_FUNCTION_URL || $env.DATABASE_URL || 'https://your-api-endpoint.example.com/api/roadmaps' }}",
+        "jsonParameters": true,
+        "options": {
+          "timeout": 15000
+        },
+        "bodyParametersJson": "={{ JSON.stringify($json.payload) }}"
+      },
+      "name": "Save to Database",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        304
+      ],
+      "id": "08438f14-0afb-442e-ba0f-0355320ef295"
+    },
+    {
+      "parameters": {
+        "functionCode": "// Send success response with enhanced data\nconst response = {\n  success: true,\n  message: 'Advanced roadmap generated successfully',\n  data: {\n    id: $json.payload.id,\n    topic: $json.payload.topic,\n    generatedAt: $json.payload.createdAt,\n    difficulty: $json.payload.metadata.difficulty,\n    timeCommitment: $json.payload.metadata.timeCommitment,\n    resourceCount: $json.payload.metadata.resourceCount,\n    roadmap: $json.payload.roadmap\n  },\n  metadata: {\n    version: $json.payload.metadata.version,\n    model: $json.payload.metadata.model,\n    provider: $json.payload.metadata.provider,\n    cached: false\n  }\n};\n\nreturn [{ json: response }];"
+      },
+      "name": "Success Response",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        208
+      ],
+      "id": "d3b2da69-d32f-4181-b49d-28913eaac9e9"
+    },
+    {
+      "parameters": {
+        "functionCode": "// Handle errors gracefully\nconst error = $json.error || 'Unknown error occurred';\nconst response = {\n  success: false,\n  message: 'Failed to generate roadmap',\n  error: error.message || error,\n  timestamp: new Date().toISOString()\n};\n\nreturn [{ json: response }];"
+      },
+      "name": "Error Handler",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        400
+      ],
+      "id": "ca43bb98-e8dc-48db-b49b-8c779a846fc4"
+    },
+    {
+      "parameters": {
+        "path": "14955c84-9865-47a3-9ff4-d4ab2f3516ad",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -448,
+        144
+      ],
+      "id": "34dba6b7-ac45-490b-9885-f1ccad390278",
+      "name": "Webhook",
+      "webhookId": "14955c84-9865-47a3-9ff4-d4ab2f3516ad"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Enhanced Input Validation": {
+      "main": [
+        [
+          {
+            "node": "Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cache Check": {
+      "main": [
+        [
+          {
+            "node": "Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub Repository Search": {
+      "main": [
+        [
+          {
+            "node": "Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enhanced Google CSE": {
+      "main": [
+        [
+          {
+            "node": "Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enhanced YouTube Search": {
+      "main": [
+        [
+          {
+            "node": "Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stack Overflow Search": {
+      "main": [
+        [
+          {
+            "node": "Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Resources": {
+      "main": [
+        [
+          {
+            "node": "Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enhanced Payload Preparation": {
+      "main": [
+        [
+          {
+            "node": "Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cache Roadmap": {
+      "main": [
+        [
+          {
+            "node": "Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Database": {
+      "main": [
+        [
+          {
+            "node": "Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Enhanced Input Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "ebe22e5d-db5d-45f2-874e-7f2abdd48d65",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fe59cf81d6e68cd87c458da68754284cc296dbef39ea2c28d16b380cce971b6e"
+  },
+  "id": "LRUF2lNiYpsURWDo",
+  "tags": []
+}

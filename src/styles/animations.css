@@ -1,0 +1,65 @@
+/* Global animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideInUp {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 16px rgba(59, 130, 246, 1);
+  }
+}
+
+/* Apply fadeIn animation to body */
+body {
+  animation: fadeIn 0.5s ease-in-out;
+}
+
+/* Animate main content area */
+main {
+  animation: slideInUp 0.5s ease forwards;
+}
+
+/* Buttons pulse glow on hover */
+button:hover {
+  animation: pulseGlow 1.5s infinite;
+  transition: box-shadow 0.3s ease;
+}
+
+/* Sidebar navigation buttons */
+nav button {
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+nav button:hover {
+  background-color: #3b82f6; /* Tailwind blue-500 */
+  color: white;
+}
+
+/* Cards fade in */
+.card {
+  animation: fadeIn 0.7s ease forwards;
+}
+
+/* Add smooth transitions for interactive elements */
+* {
+  transition: all 0.3s ease;
+}
